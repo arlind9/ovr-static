@@ -46,7 +46,8 @@ function DroppableTeam({ id, label, players, onDrop, formation }) {
         return false;
     };
 
-    const avg = (key) => players.length ? Math.round(players.reduce((s, p) => s + (p?.[key] || 0), 0) / players.filter(Boolean).length) : 0;
+    const selected = players.filter(Boolean);
+    const avg = (key) => selected.length ? Math.round(selected.reduce((s, p) => s + (p[key] || 0), 0) / selected.length) : 0;
 
     const lineup = formationPositions.map((pos, i) => {
         const player = players[i];
@@ -126,6 +127,7 @@ export default function App() {
     const [formationA, setFormationA] = useState("3-3-3");
     const [formationB, setFormationB] = useState("3-3-3");
     const [players, setPlayers] = useState([]);
+    const [rosterState, setRosterState] = useState("loading");
     const [filtered, setFiltered] = useState([]);
     const [search, setSearch] = useState("");
     const [positionFilter, setPositionFilter] = useState("All");
@@ -138,7 +140,10 @@ export default function App() {
 
     useEffect(() => {
         fetch("https://docs.google.com/spreadsheets/d/1ooFfP_H35NlmBCqbKOfwDJQoxhgwfdC0LysBbo6NfTg/gviz/tq?tqx=out:json&sheet=Sheet1")
-            .then((res) => res.text())
+            .then((res) => {
+                if (!res.ok) throw new Error("Roster unavailable");
+                return res.text();
+            })
             .then((text) => {
                 const json = JSON.parse(text.substring(47).slice(0, -2));
                 const rows = json.table.rows.map((row) => {
@@ -160,7 +165,9 @@ export default function App() {
                 }).filter(p => p.name && p.position); // Only valid players
                 setPlayers(rows);
                 setFiltered(rows);
-            });
+                setRosterState("ready");
+            })
+            .catch(() => setRosterState("error"));
     }, []);
 
     useEffect(() => {
@@ -193,13 +200,13 @@ export default function App() {
     return (
         <div className="p-4 max-w-7xl mx-auto">
             <h1 className="text-3xl font-bold mb-4 text-center">Lineup Creator</h1>
-            <div className="flex flex-col md:flex-row justify-between items-center gap-4 mb-4">
+            <div className="flex flex-col lg:flex-row justify-between items-center gap-4 mb-4">
                 <Input type="text" placeholder="Search players..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full md:w-1/2" />
-                <div className="flex gap-2">
+                <div className="flex flex-wrap justify-center gap-2">
                     {["All", "ST", "MF", "DF", "GK"].map((pos) => (
                         <button
                             key={pos}
-                            className={`px-3 py-1 rounded ${positionFilter === pos ? "bg-blue-500 text-white" : "bg-gray-200"}`}
+                            className={`px-2 sm:px-3 py-1 rounded ${positionFilter === pos ? "bg-blue-500 text-white" : "bg-gray-200"}`}
                             onClick={() => setPositionFilter(pos)}
                             type="button"
                         >
@@ -243,7 +250,9 @@ export default function App() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
                     {filtered.length === 0 && (
                         <div className="col-span-full text-center text-muted-foreground italic">
-                            No players found.
+                            {rosterState === "loading" ? "Loading players..." :
+                                rosterState === "error" ? "Could not load the player list. Check your connection and refresh." :
+                                "No players found."}
                         </div>
                     )}
                     {filtered.map((p) => (
